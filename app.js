@@ -16,18 +16,18 @@ let loadingGallery = false;
 
 function formatGeneratedTime(value) {
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return { date: '时间未知', time: '' };
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('zh-CN', {
+  if (!Number.isFinite(date.getTime())) return { date: 'Time unavailable', time: '' };
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Shanghai',
     year: 'numeric',
-    month: '2-digit',
+    month: 'short',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
   }).formatToParts(date).map((part) => [part.type, part.value]));
   return {
-    date: `${parts.year}.${parts.month}.${parts.day}`,
+    date: `${parts.month} ${parts.day}, ${parts.year}`,
     time: `${parts.hour}:${parts.minute}`,
   };
 }
@@ -46,19 +46,19 @@ function createArtworkCard(artwork) {
   link.className = 'art-card__link';
   // API 为每件作品返回直达详情页；避免相册 hash 路由二次跨站读取时出现空白页。
   link.href = artwork.url;
-  link.setAttribute('aria-label', `打开 ${formatGeneratedTime(artwork.createdAt).date} ${formatGeneratedTime(artwork.createdAt).time} 生成的作品`);
+  const timestamp = formatGeneratedTime(artwork.createdAt);
+  link.setAttribute('aria-label', `Open artwork created ${timestamp.date} at ${timestamp.time}`);
 
   const imageWrap = document.createElement('div');
   imageWrap.className = 'art-card__image-wrap';
   const image = document.createElement('img');
   image.className = 'art-card__image';
   image.src = artwork.previewUrl;
-  image.alt = '声音生成雕塑缩略图';
+  image.alt = 'Thumbnail of a sound-generated sculpture';
   image.loading = 'lazy';
   image.decoding = 'async';
   imageWrap.append(image);
 
-  const timestamp = formatGeneratedTime(artwork.createdAt);
   const meta = document.createElement('div');
   meta.className = 'art-card__meta';
   const date = document.createElement('p');
@@ -85,7 +85,7 @@ async function loadGallery({ reset = false } = {}) {
     galleryGrid.replaceChildren();
   }
   galleryGrid.setAttribute('aria-busy', 'true');
-  galleryStatus.textContent = '正在读取作品…';
+  galleryStatus.textContent = 'Loading artworks…';
   try {
     const data = await fetchJson(`/api/artworks?limit=${PAGE_SIZE}&offset=${nextOffset}`);
     const fragment = document.createDocumentFragment();
@@ -93,15 +93,15 @@ async function loadGallery({ reset = false } = {}) {
     galleryGrid.append(fragment);
     total = data.total ?? galleryGrid.children.length;
     nextOffset = data.nextOffset;
-    galleryStatus.textContent = `共 ${total} 件作品 · 中国标准时间`;
+    galleryStatus.textContent = `${total} ${total === 1 ? 'artwork' : 'artworks'} · China Standard Time`;
     loadMoreButton.hidden = nextOffset === null;
     if (total === 0) {
-      galleryMessage.textContent = '还没有已发布的作品。完成第一轮声音塑形后，作品会出现在这里。';
+      galleryMessage.textContent = 'No artworks yet. Your sculpture will appear here after the first sound session.';
       galleryMessage.hidden = false;
     }
   } catch (error) {
-    galleryStatus.textContent = '作品读取失败';
-    galleryMessage.textContent = '暂时无法读取作品相册，请稍后刷新页面。';
+    galleryStatus.textContent = 'Unable to load artworks';
+    galleryMessage.textContent = 'The gallery is temporarily unavailable. Please refresh the page in a moment.';
     galleryMessage.hidden = false;
     loadMoreButton.hidden = true;
     console.error(error);
@@ -115,7 +115,7 @@ async function loadGallery({ reset = false } = {}) {
 function showGallery() {
   galleryView.hidden = false;
   artworkView.hidden = true;
-  document.title = '生成式雕塑库 | Sculpting the Invisible';
+  document.title = 'Generative Sculpture Library | Sculpting the Invisible';
   if (!galleryGrid.children.length && total === 0) loadGallery({ reset: true });
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -129,7 +129,7 @@ function showArtworkError(message) {
 async function showArtwork(id) {
   galleryView.hidden = true;
   artworkView.hidden = false;
-  artworkLoading.textContent = '正在读取作品…';
+  artworkLoading.textContent = 'Loading artwork…';
   artworkLoading.hidden = false;
   artworkContent.hidden = true;
   window.scrollTo({ top: 0, behavior: 'auto' });
@@ -143,9 +143,9 @@ async function showArtwork(id) {
     document.querySelector('[data-mobile-download]').href = `${artwork.mobileUrl}?download=1`;
     artworkLoading.hidden = true;
     artworkContent.hidden = false;
-    document.title = `${timestamp.date} ${timestamp.time} | 生成式雕塑库`;
+    document.title = `${timestamp.date} ${timestamp.time} | Generative Sculpture Library`;
   } catch (error) {
-    showArtworkError('没有找到这件作品，请返回相册重新选择。');
+    showArtworkError('This artwork could not be found. Return to the gallery and choose another one.');
     console.error(error);
   }
 }
