@@ -44,7 +44,8 @@ function createArtworkCard(artwork) {
   article.className = 'art-card';
   const link = document.createElement('a');
   link.className = 'art-card__link';
-  link.href = `#/artwork/${artwork.id}`;
+  // API 为每件作品返回直达详情页；避免相册 hash 路由二次跨站读取时出现空白页。
+  link.href = artwork.url;
   link.setAttribute('aria-label', `打开 ${formatGeneratedTime(artwork.createdAt).date} ${formatGeneratedTime(artwork.createdAt).time} 生成的作品`);
 
   const imageWrap = document.createElement('div');
@@ -151,8 +152,12 @@ async function showArtwork(id) {
 
 function route() {
   const match = window.location.hash.match(/^#\/artwork\/([a-f0-9]{24})$/);
-  if (match) showArtwork(match[1]);
-  else showGallery();
+  if (match) {
+    // 旧二维码使用 GitHub Pages hash 地址；转到同一作品的服务器端详情页继续下载。
+    window.location.replace(`${API_ORIGIN}/artwork/${match[1]}`);
+    return;
+  }
+  showGallery();
 }
 
 loadMoreButton.addEventListener('click', () => loadGallery());
