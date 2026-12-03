@@ -1,5 +1,14 @@
 const API_ORIGIN = 'https://sculpting-the-invisible-artworks-wayne.nutty-pony-7093.chatgpt.site';
 const PAGE_SIZE = 24;
+let staticIndexPromise;
+
+async function staticArtworks() {
+  if (!staticIndexPromise) staticIndexPromise = fetch('artworks/index.json', { cache: 'no-store' })
+    .then(response => response.ok ? response.json() : null)
+    .then(items => Array.isArray(items) ? items : null)
+    .catch(() => null);
+  return staticIndexPromise;
+}
 
 const galleryView = document.querySelector('[data-gallery-view]');
 const artworkView = document.querySelector('[data-artwork-view]');
@@ -33,6 +42,25 @@ function formatGeneratedTime(value) {
 }
 
 async function fetchJson(path) {
+  // 本地展览电脑发布的新作品由 GitHub Pages 直接托管；手机无需再请求存储域名。
+  const staticItems = await staticArtworks();
+  if (staticItems) {
+    const url = new URL(path, location.origin);
+    if (url.pathname === '/api/artworks') {
+      const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+      const limit = Math.max(1, Number(url.searchParams.get('limit')) || PAGE_SIZE);
+      const ordered = [...staticItems].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+      return {
+        items: ordered.slice(offset, offset + limit), total: ordered.length,
+        nextOffset: offset + limit < ordered.length ? offset + limit : null,
+      };
+    }
+    const artworkMatch = url.pathname.match(/^\/api\/artworks\/([a-f0-9]{24})$/);
+    if (artworkMatch) {
+      const artwork = staticItems.find(item => item.id === artworkMatch[1]);
+      if (artwork) return artwork;
+    }
+  }
   const response = await fetch(`${API_ORIGIN}${path}`, { headers: { accept: 'application/json' } });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
@@ -153,8 +181,11 @@ async function showArtwork(id) {
 function route() {
   const match = window.location.hash.match(/^#\/artwork\/([a-f0-9]{24})$/);
   if (match) {
-    // 旧二维码使用 GitHub Pages hash 地址；转到同一作品的服务器端详情页继续下载。
-    window.location.replace(`${API_ORIGIN}/artwork/${match[1]}`);
+    // 历史二维码优先打开公开静态作品；旧存储记录仍沿用原地址。
+    staticArtworks().then(items => {
+      const artwork = items?.find(item => item.id === match[1]);
+      window.location.replace(artwork?.url || `${API_ORIGIN}/artwork/${match[1]}`);
+    });
     return;
   }
   showGallery();
