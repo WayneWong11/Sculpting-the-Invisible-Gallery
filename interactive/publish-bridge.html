@@ -1,0 +1,38 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sculpting the Invisible — 作品发布服务</title>
+<style>body{background:#15131b;color:#fff;font:18px/1.7 system-ui;padding:36px}h1{font-size:26px}p{color:#ddd}</style>
+<h1>作品发布服务</h1><p id="status">正在等待交互界面连接……</p><p>展览期间请保持此窗口和本机预览服务开启。观众领取链接仍由 GitHub Pages 提供。</p>
+<script>
+const status=document.getElementById('status');
+const allowed=origin=>origin==='https://waynewong11.github.io'
+  || /^https:\/\/sculpting-the-invisible-wayne\.[a-z0-9-]+\.chatgpt\.site$/.test(origin)
+  || /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
+window.addEventListener('message',async event=>{
+  if(event.source!==window.opener||!allowed(event.origin))return;
+  if(event.data?.type==='sculpting-publisher-ping'){
+    event.source.postMessage({type:'sculpting-publisher-window'},event.origin);return;
+  }
+  if(event.data?.type!=='sculpting-publisher-connect'||!event.ports[0])return;
+  const port=event.ports[0];
+  try{
+    const health=await fetch('/api/local-artworks/health');const data=await health.json();
+    if(!health.ok||data.publisher!=='sculpting-gallery-local-v1')throw Error('请启动新版本机预览服务。');
+    status.textContent='已连接，可以返回交互界面开始创作。';port.postMessage({type:'ready'});
+    port.onmessage=async({data})=>{
+      if(data?.type!=='publish')return;
+      try{
+        const form=new FormData();
+        for(const name of ['desktop','mobile','preview']){
+          if(!(data.images[name] instanceof Blob))throw Error('作品文件无效。');
+          form.append(name,data.images[name],name+'.png');
+        }
+        status.textContent='正在发布作品，请保持窗口开启……';
+        const response=await fetch('/api/local-artworks/',{method:'POST',headers:{'x-sculpting-upload':'1'},body:form});
+        const result=await response.json();
+        if(!response.ok||!result.id)throw Error(result.error||'作品发布失败');
+        port.postMessage({type:'result',id:data.id,result});status.textContent='作品已发布，二维码已返回交互界面。';
+      }catch(error){port.postMessage({type:'result',id:data.id,error:error.message});status.textContent=error.message;}
+    };
+  }catch(error){status.textContent=error.message;}
+});
+</script></html>
