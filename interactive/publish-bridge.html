@@ -17,7 +17,7 @@ window.addEventListener('message',async event=>{
   try{
     const health=await fetch('/api/local-artworks/health');const data=await health.json();
     if(!health.ok||data.publisher!=='sculpting-gallery-local-v1')throw Error('请启动新版本机预览服务。');
-    status.textContent='已连接，可以返回交互界面开始创作。';port.postMessage({type:'ready'});
+    status.textContent='已连接，可以返回交互界面开始创作。';port.postMessage({type:'ready',capabilities:data.capabilities||[]});
     port.onmessage=async({data})=>{
       if(data?.type!=='publish')return;
       try{
@@ -26,6 +26,7 @@ window.addEventListener('message',async event=>{
           if(!(data.images[name] instanceof Blob))throw Error('作品文件无效。');
           form.append(name,data.images[name],name+'.png');
         }
+        if(data.artwork?.id)form.append('artworkId',data.artwork.id);
         status.textContent='正在发布作品，请保持窗口开启……';
         const response=await fetch('/api/local-artworks/',{method:'POST',headers:{'x-sculpting-upload':'1'},body:form});
         const result=await response.json();

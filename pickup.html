@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fafafa">
+  <title>Your Sculpture | Sculpting the Invisible</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .pickup-main { max-width: 760px; margin: 0 auto; padding: 12vh 24px 64px; }
+    .pickup-main h1 { font-size: clamp(40px, 9vw, 72px); line-height: 1; }
+    .pickup-main p { margin-top: 24px; font-size: 18px; line-height: 1.6; }
+    .pickup-main button { margin-top: 28px; min-height: 48px; padding: 12px 24px; font: inherit; border: 1px solid var(--ink); background: var(--blue); color: #fff; cursor: pointer; }
+    .pickup-main button:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+    .pickup-main [hidden] { display: none; }
+    @media(max-width: 600px) { .pickup-main { padding-top: 64px; } }
+  </style>
+</head>
+<body>
+  <div class="site-frame">
+    <header class="site-header"><a class="wordmark" href="./">Generative Sculpture Library</a></header>
+    <main class="pickup-main" aria-busy="true">
+      <h1 id="pickup-title">Saving your sculpture</h1>
+      <p id="pickup-status" role="status" aria-live="polite">Your 4K wallpapers are being published. This page will open your artwork automatically. Please keep it open.</p>
+      <button id="pickup-retry" type="button" hidden>Check again</button>
+    </main>
+  </div>
+  <script>
+    // 这是始终已上线的公共入口。只检查本轮 ID 的静态文件，不请求 ChatGPT 或登录接口。
+    const artworkId = new URL(location.href).searchParams.get('artwork');
+    const main = document.querySelector('main');
+    const title = document.getElementById('pickup-title');
+    const status = document.getElementById('pickup-status');
+    const retry = document.getElementById('pickup-retry');
+    let timer;
+    let startedAt;
+    const validId = /^[a-f0-9]{24}$/.test(artworkId ?? '');
+    const artworkUrl = validId ? new URL(`artworks/${artworkId}/`, location.href) : null;
+
+    async function checkArtwork() {
+      let available = false;
+      // 兼容尚无 AbortSignal.timeout 的微信/安卓浏览器。
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        // 三个文件都就绪后才进入原有下载页，避免页面先上线而 4K 图片尚不可用。
+        const paths = ['', 'desktop-4k.png', 'mobile-4k.png'];
+        const responses = await Promise.all(paths.map(path => {
+          const url = new URL(path, artworkUrl);
+          url.searchParams.set('ready', Date.now().toString());
+          return fetch(url, { method: 'HEAD', cache: 'no-store', signal: controller.signal });
+        }));
+        available = responses.every(response => response.ok);
+      } catch { /* 网络恢复后继续检查；不跳转到不存在的作品页。 */ }
+      finally { clearTimeout(timeout); }
+      if (available) { location.replace(artworkUrl.href); return; }
+      if (Date.now() - startedAt >= 120000) {
+        main.setAttribute('aria-busy', 'false');
+        status.textContent = 'This artwork is taking longer to publish. Tap Check again, or ask a member of staff. Keep this page to return to your sculpture.';
+        retry.hidden = false;
+        return;
+      }
+      timer = setTimeout(checkArtwork, 2000);
+    }
+
+    function startChecking() {
+      clearTimeout(timer);
+      startedAt = Date.now();
+      retry.hidden = true;
+      main.setAttribute('aria-busy', 'true');
+      status.textContent = 'Your 4K wallpapers are being published. This page will open your artwork automatically. Please keep it open.';
+      checkArtwork();
+    }
+    retry.addEventListener('click', startChecking);
+    if (validId) startChecking();
+    else {
+      title.textContent = 'Artwork link unavailable';
+      status.textContent = 'Please scan the code on the exhibition screen again.';
+      main.setAttribute('aria-busy', 'false');
+    }
+    window.addEventListener('pagehide', () => clearTimeout(timer));
+  </script>
+</body>
+</html>
