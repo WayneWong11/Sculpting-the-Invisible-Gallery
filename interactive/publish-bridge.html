@@ -6,7 +6,7 @@
 const status=document.getElementById('status');
 const allowed=origin=>origin==='https://waynewong11.github.io'
   || /^https:\/\/sculpting-the-invisible-wayne\.[a-z0-9-]+\.chatgpt\.site$/.test(origin)
-  || /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
+  || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]):\d+$/.test(origin);
 window.addEventListener('message',async event=>{
   if(event.source!==window.opener||!allowed(event.origin))return;
   if(event.data?.type==='sculpting-publisher-ping'){
@@ -17,6 +17,10 @@ window.addEventListener('message',async event=>{
   try{
     const health=await fetch('/api/local-artworks/health');const data=await health.json();
     if(!health.ok||data.publisher!=='sculpting-gallery-local-v1')throw Error('请启动新版本机预览服务。');
+    if(!data.capabilities?.includes('publication-preflight'))throw Error('请重启更新后的本机预览服务。');
+    status.textContent='正在检查此电脑的 GitHub 登录和公开作品库写入权限……';
+    const check=await fetch('/api/local-artworks/diagnostics');const checked=await check.json();
+    if(!check.ok||!checked.ready)throw Error(checked.error||'此电脑尚不能发布作品。');
     status.textContent='已连接，可以返回交互界面开始创作。';port.postMessage({type:'ready',capabilities:data.capabilities||[]});
     port.onmessage=async({data})=>{
       if(data?.type!=='publish')return;
@@ -34,6 +38,6 @@ window.addEventListener('message',async event=>{
         port.postMessage({type:'result',id:data.id,result});status.textContent='作品已发布，二维码已返回交互界面。';
       }catch(error){port.postMessage({type:'result',id:data.id,error:error.message});status.textContent=error.message;}
     };
-  }catch(error){status.textContent=error.message;}
+  }catch(error){status.textContent=error.message;port.postMessage({type:'connection-error',error:error.message});}
 });
 </script></html>
